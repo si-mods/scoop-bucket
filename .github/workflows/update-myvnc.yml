@@ -1,0 +1,73 @@
+name: Update MyVNC Manifest
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [myvnc-release]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: instabox-medium
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync bucket/myvnc.json with latest si-mods/MyVNC release
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, sys
+
+          def fetch(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "si-mods-scoop-bucket-updater"})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  return resp.read().decode("utf-8")
+
+          rel = json.loads(fetch("https://api.github.com/repos/si-mods/MyVNC/releases/latest"))
+          tag = rel["tag_name"]
+          version = tag.lstrip("v")
+
+          sums_url = f"https://github.com/si-mods/MyVNC/releases/download/{tag}/SHA256SUMS.txt"
+          sums = fetch(sums_url)
+          asset = f"MyVNC-{version}-amd64.exe"
+          sha = ""
+          for line in sums.splitlines():
+              parts = line.strip().split()
+              if len(parts) >= 2 and parts[-1].lstrip("*") == asset:
+                  sha = parts[0]
+                  break
+          if not sha:
+              print(f"Asset {asset} not found in SHA256SUMS.txt", file=sys.stderr)
+              sys.exit(1)
+
+          path = "bucket/myvnc.json"
+          data = json.load(open(path, encoding="utf-8"))
+          new_url = f"https://github.com/si-mods/MyVNC/releases/download/{tag}/{asset}#/MyVNC.exe"
+          if data.get("version") == version and data["architecture"]["64bit"].get("hash") == sha and data["architecture"]["64bit"].get("url") == new_url:
+              print(f"bucket/myvnc.json already at {version}")
+          else:
+              data["version"] = version
+              data["architecture"]["64bit"]["url"] = new_url
+              data["architecture"]["64bit"]["hash"] = sha
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(data, f, indent=4)
+                  f.write("\n")
+              print(f"Updated bucket/myvnc.json to {version} ({sha})")
+          PY
+
+      - name: Commit and push if updated
+        run: |
+          if git diff --quiet bucket/myvnc.json; then
+            echo "No changes."
+            exit 0
+          fi
+          ver=$(python3 -c 'import json; print(json.load(open("bucket/myvnc.json"))["version"])')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/myvnc.json
+          git commit -m "chore(myvnc): bump manifest to ${ver}"
+          git push origin HEAD:main
