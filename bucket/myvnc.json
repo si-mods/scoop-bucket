@@ -2,7 +2,7 @@
     "version": "1.0.0",
     "description": "Native pure-Go VNC, Apple Remote Desktop (ARD), RDP, and 120 Hz Mac Companion (MDP) remote desktop client without Electron.",
     "homepage": "https://github.com/si-mods/MyVNC",
-    "license": "GPL-2.0-only",
+    "license": "GPL-2.0-or-later",
     "architecture": {
         "64bit": {
             "url": "https://github.com/si-mods/MyVNC/releases/download/v1.0.0/MyVNC-1.0.0-amd64.exe#/MyVNC.exe",
